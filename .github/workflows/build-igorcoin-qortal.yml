@@ -110,7 +110,6 @@ jobs:
           Download one file: igorcoin-qortal-os.iso.zst.
           Decompress with: zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
           Verify the ISO with: sha256sum --check igorcoin-qortal-os.iso.sha256
-          The original ISO and both SHA-256 checksums are included in the Actions artifact.
           Secure Boot signing and physical-hardware validation are not certified."
 
           gh release view "$TAG" >/dev/null 2>&1 || \
@@ -120,24 +119,16 @@ jobs:
           cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst release-assets/
           cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst.sha256 release-assets/
           cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.sha256 release-assets/
-          cat > release-assets/README.txt <<'EOF'
-IgorCoin-Qortal OS — single-file download
+          printf '%s\n' \
+            'IgorCoin-Qortal OS — single-file download' \
+            '' \
+            'Download igorcoin-qortal-os.iso.zst and its checksum.' \
+            'Decompress: zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso' \
+            'Verify ISO: sha256sum --check igorcoin-qortal-os.iso.sha256' \
+            'Only write the ISO to USB after the checksum reports OK.' \
+            'Writing an image erases the selected USB drive.' \
+            > release-assets/README.txt
 
-Download these files:
-  igorcoin-qortal-os.iso.zst
-  igorcoin-qortal-os.iso.zst.sha256
-  igorcoin-qortal-os.iso.sha256
-
-Install zstd, then decompress:
-  zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
-
-Verify the downloaded ISO:
-  sha256sum --check igorcoin-qortal-os.iso.sha256
-
-Only write the ISO to USB after the checksum reports OK.
-Writing an image erases the selected USB drive.
-EOF
-          cp release-assets/README.txt release-assets/README.txt.tmp
           while IFS= read -r asset; do
             [[ -n "$asset" ]] && gh release delete-asset "$TAG" "$asset" --yes
           done < <(gh release view "$TAG" --json assets --jq '.assets[].name')
