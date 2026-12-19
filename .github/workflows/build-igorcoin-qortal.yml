@@ -44,7 +44,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" archiso/out
           sudo chmod -R u+rwX archiso/out
 
-      - name: Create 2026 folder and reassemble the ISO from two parts
+      - name: Assemble and verify the single ISO
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -53,23 +53,30 @@ jobs:
           bash scripts/assemble-iso-2026.sh \
             archiso/out/amd.iso \
             igorcoin-qortal-os/2026
+          cd igorcoin-qortal-os/2026
+          sha256sum --check igorcoin-qortal-os.iso.sha256
 
-      - name: Compress and verify the single ISO
+      - name: Compress as one downloadable file and verify
         shell: bash
         run: |
           set -Eeuo pipefail
           cd igorcoin-qortal-os/2026
-          sha256sum --check igorcoin-qortal-os.iso.sha256
-          zstd -T0 -6 --no-progress igorcoin-qortal-os.iso -o igorcoin-qortal-os.iso.zst
+          # Higher compression helps keep the one-file release below GitHub's 2 GB asset limit.
+          zstd -T0 -12 --no-progress igorcoin-qortal-os.iso -o igorcoin-qortal-os.iso.zst
           zstd -t igorcoin-qortal-os.iso.zst
           sha256sum igorcoin-qortal-os.iso.zst > igorcoin-qortal-os.iso.zst.sha256
           EXPECTED="$(awk '{print $1}' igorcoin-qortal-os.iso.sha256)"
           ACTUAL="$(zstd -dc igorcoin-qortal-os.iso.zst | sha256sum | awk '{print $1}')"
           test "$EXPECTED" = "$ACTUAL"
-          echo "Single ISO: $(du -h igorcoin-qortal-os.iso | cut -f1)"
-          echo "Compressed ISO: $(du -h igorcoin-qortal-os.iso.zst | cut -f1)"
+          echo "ISO: $(du -h igorcoin-qortal-os.iso | cut -f1)"
+          echo "Single compressed download: $(du -h igorcoin-qortal-os.iso.zst | cut -f1)"
+          SIZE=$(stat -c%s igorcoin-qortal-os.iso.zst)
+          if (( SIZE >= 2000000000 )); then
+            echo "::error::The single compressed ISO is $SIZE bytes and exceeds the safe 2 GB GitHub Release asset limit. No split files will be published."
+            exit 1
+          fi
 
-      - name: Upload one downloadable ISO artifact
+      - name: Upload ISO build artifact
         uses: actions/upload-artifact@v4
         with:
           name: IgorCoin-Qortal-OS-2026-ISO
@@ -82,7 +89,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Publish rolling or versioned release
+      - name: Publish one-file ISO download
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,45 +107,44 @@ jobs:
           fi
 
           NOTES="IgorCoin-Qortal OS rolling Arch Linux image.
-          Built from current official Arch repositories. Verify SHA256 before writing to USB.
+          Download one file: igorcoin-qortal-os.iso.zst.
+          Decompress with: zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
+          Verify the ISO with: sha256sum --check igorcoin-qortal-os.iso.sha256
+          The original ISO and both SHA-256 checksums are included in the Actions artifact.
           Secure Boot signing and physical-hardware validation are not certified."
 
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "IgorCoin-Qortal OS $TAG" --notes "$NOTES"
 
           mkdir -p release-assets
-          cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.sha256 release-assets/
+          cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst release-assets/
           cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst.sha256 release-assets/
-          ISO_SIZE=$(stat -c%s igorcoin-qortal-os/2026/igorcoin-qortal-os.iso)
-          if (( ISO_SIZE < 1900000000 )); then
-            cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso release-assets/
-          fi
-          SIZE=$(stat -c%s igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst)
-          if (( SIZE < 1900000000 )); then
-            cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst release-assets/
-            cat > release-assets/README.txt <<'EOF'
-          IgorCoin-Qortal OS
+          cp igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.sha256 release-assets/
+          cat > release-assets/README.txt <<'EOF'
+IgorCoin-Qortal OS — single-file download
 
-          Download igorcoin-qortal-os.iso.zst and igorcoin-qortal-os.iso.sha256.
-          Decompress: zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
-          Verify: sha256sum --check igorcoin-qortal-os.iso.sha256
-          EOF
-            ASSETS=(release-assets/igorcoin-qortal-os.iso* release-assets/igorcoin-qortal-os.iso.sha256 release-assets/igorcoin-qortal-os.iso.zst.sha256 release-assets/README.txt)
-          else
-            split -b 1800M -d -a 2 igorcoin-qortal-os/2026/igorcoin-qortal-os.iso.zst release-assets/igorcoin-qortal-os.iso.zst.part-
-            cat > release-assets/README.txt <<'EOF'
-          IgorCoin-Qortal OS — split compressed download
-          Join: cat igorcoin-qortal-os.iso.zst.part-* > igorcoin-qortal-os.iso.zst
-          Test: zstd -t igorcoin-qortal-os.iso.zst
-          Decompress: zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
-          Verify: sha256sum --check igorcoin-qortal-os.iso.sha256
-          EOF
-            ASSETS=(release-assets/igorcoin-qortal-os.iso.zst.part-* release-assets/igorcoin-qortal-os.iso.sha256 release-assets/igorcoin-qortal-os.iso.zst.sha256 release-assets/README.txt)
-          fi
+Download these files:
+  igorcoin-qortal-os.iso.zst
+  igorcoin-qortal-os.iso.zst.sha256
+  igorcoin-qortal-os.iso.sha256
 
+Install zstd, then decompress:
+  zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
+
+Verify the downloaded ISO:
+  sha256sum --check igorcoin-qortal-os.iso.sha256
+
+Only write the ISO to USB after the checksum reports OK.
+Writing an image erases the selected USB drive.
+EOF
+          cp release-assets/README.txt release-assets/README.txt.tmp
           while IFS= read -r asset; do
             [[ -n "$asset" ]] && gh release delete-asset "$TAG" "$asset" --yes
           done < <(gh release view "$TAG" --json assets --jq '.assets[].name')
 
-          gh release upload "$TAG" "${ASSETS[@]}" --clobber
-          echo "Published $TAG from run $GITHUB_RUN_NUMBER"
+          gh release upload "$TAG" \
+            release-assets/igorcoin-qortal-os.iso.zst \
+            release-assets/igorcoin-qortal-os.iso.zst.sha256 \
+            release-assets/igorcoin-qortal-os.iso.sha256 \
+            release-assets/README.txt --clobber
+          echo "Published one-file compressed ISO as $TAG"
