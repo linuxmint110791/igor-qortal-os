@@ -4,31 +4,26 @@
 
 The goal is a Qortal-centred KDE desktop. No general-purpose web browser (including Brave or Firefox) is installed. Qortal Hub is the primary network interface.
 
-## Download
+## Download one file
 
 **[Latest rolling ISO — GitHub Releases](https://github.com/linuxmint110791/igor-qortal-os/releases/tag/rolling)**
 
-A scheduled build runs every day at 03:17 UTC. It refreshes the official Arch packages, builds a new ISO, verifies its SHA-256 checksum, and updates the `rolling` release only if every build step succeeds. If a build fails, the previous working rolling ISO remains available.
+The release provides one compressed image file:
 
-Pushes to `main` trigger a separate versioned build. GitHub Actions also stores temporary build artifacts for 90 days.
+- `igorcoin-qortal-os.iso.zst` — the complete ISO in one download.
+- `igorcoin-qortal-os.iso.zst.sha256` — checksum of the downloaded compressed file.
+- `igorcoin-qortal-os.iso.sha256` — checksum of the ISO after decompression.
 
-Download the compressed ISO and checksum from the rolling release. Decompress and verify:
+Decompress and verify:
 
 ```bash
 zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
 sha256sum --check igorcoin-qortal-os.iso.sha256
 ```
 
-If the compressed image is split into numbered parts, download every part and reassemble before decompressing:
+The checksum must report `OK`. Then write the resulting `.iso` file to a USB drive using a suitable image writer. Writing an image erases the selected USB drive.
 
-```bash
-cat igorcoin-qortal-os.iso.zst.part-* > igorcoin-qortal-os.iso.zst
-zstd -t igorcoin-qortal-os.iso.zst
-zstd -d igorcoin-qortal-os.iso.zst -o igorcoin-qortal-os.iso
-sha256sum --check igorcoin-qortal-os.iso.sha256
-```
-
-Only write the ISO to USB after the checksum reports `OK`. Writing an image erases the selected USB drive.
+The original uncompressed ISO and both checksums are also stored in the GitHub Actions build artifact for 90 days. The release download itself is a single compressed file, not numbered parts.
 
 ## Qortal-centred KDE desktop
 
@@ -65,6 +60,7 @@ Qortal Hub is the central interface for the Qortal network. Its local-node featu
 - ISO and compressed archive integrity checks.
 - SHA-256 verification before publishing.
 - Failed builds do not replace the previous successful `rolling` release.
+- The release workflow publishes one compressed ISO file and fails rather than silently publishing split parts if the file exceeds GitHub's 2 GB asset limit.
 
 The daily job updates the downloadable ISO; it does not remotely update an already installed computer. On an installed Arch system, use the normal full system upgrade command:
 
